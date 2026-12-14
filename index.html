@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Slab Heat Lab</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f4f6f5;
+        color: #16363d;
+        font:
+          16px/1.65 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 1040px;
+        margin: auto;
+        padding: 5vh 4vw;
+      }
+      header {
+        border-top: 4px solid #08796e;
+        padding-top: 18px;
+      }
+      small,
+      output {
+        font-weight: 650;
+        color: #00685f;
+      }
+      h1 {
+        font-size: clamp(24px, 4vw, 36px);
+        line-height: 1.3;
+        margin: 0.45em 0;
+      }
+      p {
+        margin: 0.6em 0 1.3em;
+      }
+      article {
+        background: white;
+        padding: clamp(15px, 3vw, 32px);
+        border: 1px solid #d7e2de;
+        border-radius: 12px;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: minmax(235px, 1fr) 2.2fr;
+        gap: 4%;
+      }
+      label {
+        display: block;
+        font-size: 14px;
+      }
+      output {
+        float: right;
+      }
+      input {
+        display: block;
+        width: 100%;
+        accent-color: #067769;
+        margin: 10px 0 20px;
+      }
+      svg {
+        width: 100%;
+        display: block;
+        font: 15px system-ui;
+        fill: #425960;
+      }
+      button {
+        font: inherit;
+        background: #00685f;
+        color: white;
+        border: 0;
+        border-radius: 6px;
+        padding: 8px 15px;
+        cursor: pointer;
+      }
+      button + button {
+        background: #e1efec;
+        color: #15504d;
+      }
+      footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      strong {
+        color: #a14814;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: bold;
+      }
+      details {
+        margin-top: 22px;
+      }
+      #stats {
+        font-size: 15px;
+      }
+      @media (max-width: 720px) {
+        .layout {
+          display: block;
+        }
+        form {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(min(205px, 100%), 1fr));
+          column-gap: 22px;
+        }
+        svg {
+          font-size: 18px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <small>THERMAL LAB / 01</small>
+        <h1>How much hotter is the center?</h1>
+        <p>
+          Heat is generated uniformly inside a slab. Both faces stay at the same temperature. Double
+          the thickness and watch the center temperature change.
+        </p>
+      </header>
+      <article>
+        <div class="layout">
+          <form id="controls">
+            <label
+              >Thickness (mm)<output id="dv"></output
+              ><input type="range" id="d" min="1" max="20" step=".5" value="10"
+            /></label>
+            <label
+              >Conductivity (W/(m·K))<output id="kv"></output
+              ><input type="range" id="k" min="1" max="50" value="10"
+            /></label>
+            <label
+              >Heating rate (MW/m³)<output id="qv"></output
+              ><input type="range" id="q" min="0" max="20" step=".5" value="8"
+            /></label>
+            <label
+              >Surface temperature (°C)<output id="tv"></output
+              ><input type="range" id="t" min="0" max="80" value="20"
+            /></label>
+          </form>
+          <svg
+            id="chart"
+            viewBox="0 0 560 300"
+            role="img"
+            aria-label="Temperature profile across the slab"
+          ></svg>
+        </div>
+        <footer>
+          <div id="stats" aria-live="polite"></div>
+          <div><button id="save">Export CSV</button> <button id="reset">Reset</button></div>
+        </footer>
+      </article>
+      <details open>
+        <summary>Where does the heat go?</summary>
+        <p>
+          Take a slab of half-thickness L with faces at x = −L and x = L. Both faces stay at Tₛ.
+          With constant conductivity k and uniform volumetric heating Q, the steady one-dimensional
+          equation is kT″ + Q = 0.
+        </p>
+        <p>
+          <b>T(x) = Tₛ + Q(L² − x²)/(2k)</b>. Each face releases QL watts per square meter. Together
+          they release 2QL, exactly the heat generated per unit area. Keep Q fixed when comparing
+          thicknesses.
+        </p>
+        <p>
+          The vertical scale adjusts automatically. Export a CSV to compare 50%, 100% and 150% of
+          the selected heating rate. This model ignores edge losses and temperature-dependent
+          properties.
+        </p>
+      </details>
+    </main>
+    <script>
+      function profile(d, k, q, t) {
+        const L = d / 2000,
+          Q = q * 1e6;
+        const rise = (Q * L * L) / (2 * k);
+        const rows = Array.from({ length: 101 }, (_, i) => {
+          const u = (i - 50) / 50;
+          const delta = rise * (1 - u * u);
+          return [(u * d) / 2, t + 0.5 * delta, t + delta, t + 1.5 * delta];
+        });
+        return { rise, flux: Q * L, rows };
+      }
+      const byId = (id) => document.getElementById(id);
+      function update() {
+        const [d, k, q, t] = ['d', 'k', 'q', 't'].map((id) => {
+          const v = Number(byId(id).value);
+          byId(id + 'v').value = v;
+          return v;
+        });
+        const { rise, flux, rows } = profile(d, k, q, t);
+        const span = Math.max(rise * 1.15, 0.01);
+        const y = (temp) => 242 - ((temp - t) / span) * 200;
+        const digits = Math.max(0, Math.min(4, 1 - Math.floor(Math.log10(span))));
+        let svg = '<text x="80" y="25">Temperature (°C)</text>';
+        for (let i = 0; i <= 4; i++) {
+          const x = 80 + 112 * i,
+            tick = t + (span * i) / 4,
+            py = 242 - i * 50;
+          svg += '<path d="M80 ' + py + 'h448" stroke="#dbe5e4"/>';
+          svg +=
+            '<text x="72" y="' +
+            (py + 5) +
+            '" text-anchor="end">' +
+            tick.toFixed(digits) +
+            '</text>';
+          svg +=
+            '<text x="' + x + '" y="264" text-anchor="middle">' + (d * (i - 2)) / 4 + '</text>';
+        }
+        const points = rows.map((row, i) => 80 + 4.48 * i + ',' + y(row[2])).join(' ');
+        byId('chart').innerHTML =
+          svg +
+          '<polygon fill="#0a939616" points="80,242 ' +
+          points +
+          ' 528,242"/>' +
+          '<polyline fill="none" stroke="#007970" stroke-width="3" points="' +
+          points +
+          '"/>' +
+          '<circle fill="#b75418" cx="304" cy="' +
+          y(t + rise) +
+          '" r="5"/>' +
+          '<text x="304" y="293" text-anchor="middle">Position from center (mm)</text>';
+        byId('stats').innerHTML =
+          'Center <strong>' +
+          (t + rise).toFixed(4) +
+          ' °C</strong><br>Rise ' +
+          Number(rise.toPrecision(5)) +
+          ' K · Flux per face ' +
+          Number(flux.toFixed(2)) +
+          ' W/m²';
+        byId('save').onclick = () => {
+          const csv = [
+            'x_mm,0.5Q,1.0Q,1.5Q',
+            ...rows.map((row) => row.map((v) => v.toFixed(8)).join(',')),
+          ].join('\n');
+          const link = document.createElement('a');
+          link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+          link.download = 'slab-d' + d + '-k' + k + '-q' + q + '-t' + t + '.csv';
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        };
+      }
+      byId('controls').oninput = update;
+      byId('reset').onclick = () => {
+        byId('controls').reset();
+        update();
+      };
+      update();
+    </script>
+  </body>
+</html>
